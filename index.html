@@ -1,0 +1,791 @@
+
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ADGEN — AI UGC Ad Generator</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: { syne: ['Syne','sans-serif'], dm: ['DM Sans','sans-serif'] },
+        colors: {
+          bg:      '#0B0F1A',
+          surface: '#0D1221',
+          card:    '#101829',
+          border:  '#1E2D45',
+          blue:    '#2563EB',
+          bluedim: '#1E40AF',
+          muted:   '#4A6080',
+          faint:   '#162032',
+        }
+      }
+    }
+  }
+</script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+ 
+  :root {
+    --blue:     #2563EB;
+    --blue-dim: #1E40AF;
+    --blue-mid: #1D3461;
+    --blue-faint: rgba(37,99,235,0.08);
+    --bg:    #0B0F1A;
+    --card:  #101829;
+    --border: #1E2D45;
+  }
+ 
+  html { scroll-behavior: smooth; }
+  body { background: var(--bg); color: #E2E8F0; font-family: 'DM Sans', sans-serif; overflow-x: hidden; }
+ 
+  /* ── Noise overlay ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 128px 128px;
+    opacity: 0.2;
+  }
+ 
+  /* ── Gradient glow pools ── */
+  .glow-pool {
+    position: absolute; border-radius: 50%; filter: blur(120px); pointer-events: none; z-index: 0;
+  }
+ 
+  /* ── Floating orb ── */
+  .orb-wrap { position: relative; width: 220px; height: 220px; margin: 0 auto; }
+  .orb-core {
+    position: absolute; inset: 30px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #93C5FD 0%, #2563EB 38%, #1E3A7A 72%, #0A1628 100%);
+    box-shadow: 0 0 40px rgba(37,99,235,0.25), 0 0 80px rgba(37,99,235,0.08), inset 0 0 30px rgba(255,255,255,0.06);
+    animation: orbFloat 5s ease-in-out infinite, orbPulse 3s ease-in-out infinite;
+  }
+  .orb-ring {
+    position: absolute; inset: 0; border-radius: 50%;
+    border: 1px solid rgba(37,99,235,0.2);
+    animation: ringRotate 8s linear infinite;
+  }
+  .orb-ring::before {
+    content: ''; position: absolute; width: 7px; height: 7px;
+    border-radius: 50%; background: #60A5FA;
+    top: -3.5px; left: 50%; transform: translateX(-50%);
+    box-shadow: 0 0 8px rgba(96,165,250,0.6);
+  }
+  .orb-ring-2 {
+    position: absolute; inset: -20px; border-radius: 50%;
+    border: 1px solid rgba(37,99,235,0.1);
+    animation: ringRotate 14s linear infinite reverse;
+  }
+  .orb-ring-2::before {
+    content: ''; position: absolute; width: 5px; height: 5px;
+    border-radius: 50%; background: rgba(96,165,250,0.5);
+    bottom: -2.5px; left: 50%; transform: translateX(-50%);
+    box-shadow: 0 0 6px rgba(96,165,250,0.4);
+  }
+  .orb-ring-3 {
+    position: absolute; inset: -44px; border-radius: 50%;
+    border: 1px dashed rgba(37,99,235,0.07);
+    animation: ringRotate 22s linear infinite;
+  }
+  .orb-glow {
+    position: absolute; inset: 10px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(37,99,235,0.12) 0%, transparent 70%);
+    animation: orbPulse 3s ease-in-out infinite;
+  }
+ 
+  @keyframes orbFloat { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-18px)} }
+  @keyframes orbPulse { 0%,100%{opacity:1} 50%{opacity:0.75} }
+  @keyframes ringRotate { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
+ 
+  /* ── Scanning line on orb ── */
+  .orb-core::after {
+    content: '';
+    position: absolute; inset: 0; border-radius: 50%;
+    background: linear-gradient(transparent 40%, rgba(96,165,250,0.07) 50%, transparent 60%);
+    animation: orbScan 4s ease-in-out infinite;
+  }
+  @keyframes orbScan { 0%{transform:translateY(-100%) rotate(-15deg)} 100%{transform:translateY(100%) rotate(-15deg)} }
+ 
+  /* ── Type-in effect ── */
+  .typewriter { overflow: hidden; white-space: nowrap; border-right: 2px solid var(--blue); animation: typing 0.8s steps(20,end) forwards, blink 0.75s step-end infinite; width: 0; }
+  @keyframes typing { to{width:100%} }
+  @keyframes blink { 50%{border-color:transparent} }
+ 
+  /* ── Gradient headline ── */
+  .grad-text {
+    background: linear-gradient(135deg, #E2E8F0 0%, #CBD5E1 35%, #93C5FD 65%, #2563EB 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  }
+ 
+  /* ── Input ── */
+  .field {
+    width: 100%; background: #0D1525; border: 1.5px solid var(--border);
+    border-radius: 12px; padding: 14px 18px; color: #E2E8F0;
+    font-family: 'DM Sans', sans-serif; font-size: 15px;
+    transition: border-color .2s, box-shadow .2s; outline: none;
+    appearance: none;
+  }
+  .field:focus { border-color: rgba(37,99,235,0.6); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+  .field::placeholder { color: #2E4166; }
+  .field option { background: #101829; }
+ 
+  /* ── CTA button ── */
+  .btn-cta {
+    position: relative; overflow: hidden;
+    background: linear-gradient(135deg, #2563EB 0%, #1E40AF 100%);
+    color: #ffffff;
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: .02em;
+    border: none; border-radius: 14px; padding: 16px 40px; cursor: pointer;
+    transition: transform .2s, box-shadow .2s, filter .2s;
+    box-shadow: 0 2px 20px rgba(37,99,235,0.2), inset 0 1px 0 rgba(255,255,255,0.1);
+  }
+  .btn-cta::before {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.1) 0%, transparent 60%);
+    opacity: 1;
+  }
+  .btn-cta:hover { transform: translateY(-2px); box-shadow: 0 6px 28px rgba(37,99,235,0.35), inset 0 1px 0 rgba(255,255,255,0.15); filter: brightness(1.1); }
+  .btn-cta:active { transform: translateY(0); filter: brightness(0.95); }
+  .btn-cta:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; filter: none; }
+ 
+  /* ── Output cards ── */
+  .out-card {
+    background: var(--card); border: 1.5px solid var(--border);
+    border-radius: 16px; padding: 28px; position: relative; overflow: hidden;
+    opacity: 0; transform: translateY(20px);
+    transition: opacity .5s ease, transform .5s ease;
+  }
+  .out-card.visible { opacity: 1; transform: translateY(0); }
+  .out-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(37,99,235,0.35), transparent);
+  }
+  .out-card:hover { border-color: #263D5E; }
+ 
+  .card-label {
+    font-family: 'Syne', sans-serif; font-size: 10px; font-weight: 700;
+    letter-spacing: .15em; text-transform: uppercase; color: #60A5FA;
+    margin-bottom: 14px; display: flex; align-items: center; gap: 8px;
+  }
+  .card-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+ 
+  .hook-text {
+    font-family: 'Syne', sans-serif; font-size: 22px; font-weight: 700;
+    line-height: 1.35; color: #E2E8F0;
+  }
+  .script-line {
+    padding: 10px 0; border-bottom: 1px solid var(--border);
+    font-size: 14px; line-height: 1.7; color: #94A3B8;
+  }
+  .script-line:last-child { border-bottom: none; }
+  .script-ts {
+    font-family: 'Syne', sans-serif; font-size: 10px; font-weight: 700;
+    color: #60A5FA; margin-right: 10px; opacity: 0.9;
+  }
+ 
+  .shot-item {
+    display: flex; gap: 14px; align-items: flex-start;
+    padding: 10px 0; border-bottom: 1px solid #162032;
+  }
+  .shot-item:last-child { border-bottom: none; }
+  .shot-num {
+    width: 26px; height: 26px; border-radius: 8px;
+    background: rgba(37,99,235,0.12); border: 1px solid rgba(37,99,235,0.25);
+    color: #60A5FA; font-family: 'Syne', sans-serif; font-size: 11px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px;
+  }
+  .shot-text { font-size: 13.5px; line-height: 1.6; color: #94A3B8; }
+  .shot-type {
+    font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: 99px;
+    background: #162032; color: #4A6080; margin-bottom: 4px; display: inline-block;
+  }
+ 
+  .edit-tag {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 8px 14px; border-radius: 99px;
+    background: #0D1525; border: 1px solid #1E2D45;
+    font-size: 13px; color: #94A3B8; margin: 4px;
+  }
+  .edit-tag-dot { width: 6px; height: 6px; border-radius: 50%; background: #2563EB; flex-shrink: 0; }
+ 
+  /* ── Spinner ── */
+  .spinner {
+    width: 20px; height: 20px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.25); border-top-color: #ffffff;
+    animation: spin .7s linear infinite; display: inline-block;
+  }
+  @keyframes spin { to{transform:rotate(360deg)} }
+ 
+  /* ── Nav ── */
+  .nav-link { color: #555; font-size: 13px; font-weight: 500; transition: color .2s; }
+  .nav-link:hover { color: #EEEAE2; }
+ 
+  /* ── Scroll reveal ── */
+  .reveal { opacity: 0; transform: translateY(28px); transition: opacity .7s ease, transform .7s ease; }
+  .reveal.shown { opacity: 1; transform: none; }
+ 
+  /* ── Floating particles ── */
+  .particle {
+    position: absolute; width: 3px; height: 3px; border-radius: 50%;
+    background: rgba(96,165,250,0.4); pointer-events: none;
+    animation: particleDrift var(--dur, 8s) ease-in-out infinite;
+  }
+  @keyframes particleDrift {
+    0%,100% { transform: translate(0,0); opacity: 0.5; }
+    25% { transform: translate(var(--dx1,20px), var(--dy1,-30px)); opacity: 1; }
+    75% { transform: translate(var(--dx2,-15px), var(--dy2,20px)); opacity: 0.3; }
+  }
+ 
+  /* ── Step indicators ── */
+  .step-dot { width:8px; height:8px; border-radius:50%; background: var(--border); transition: background .3s; }
+  .step-dot.active { background: var(--lime); }
+ 
+  /* ── Settings modal ── */
+  .modal-bg { position:fixed; inset:0; background:rgba(5,9,18,0.9); backdrop-filter:blur(8px); z-index:100; display:flex; align-items:center; justify-content:center; opacity:0; pointer-events:none; transition:opacity .2s; }
+  .modal-bg.open { opacity:1; pointer-events:all; }
+  .modal-box { background:#0D1525; border:1.5px solid #1E2D45; border-radius:20px; padding:32px; width:100%; max-width:440px; position:relative; transform:scale(0.96); transition:transform .2s; }
+  .modal-bg.open .modal-box { transform:scale(1); }
+ 
+  /* ── Copy button ── */
+  .copy-btn {
+    position: absolute; top: 18px; right: 18px;
+    background: #0D1525; border: 1px solid #1E2D45; border-radius: 8px;
+    color: #4A6080; font-size: 11px; font-weight: 600; padding: 5px 10px;
+    cursor: pointer; font-family: 'DM Sans', sans-serif;
+    transition: all .15s; letter-spacing: .04em;
+  }
+  .copy-btn:hover { background: #162032; color: #E2E8F0; border-color: #263D5E; }
+  .copy-btn.copied { color: #60A5FA; border-color: rgba(37,99,235,0.35); }
+ 
+  /* ── Badge ── */
+  .badge {
+    font-family:'Syne',sans-serif; font-size:10px; font-weight:700; letter-spacing:.12em;
+    padding:6px 14px; border-radius:99px; border:1px solid rgba(37,99,235,0.25);
+    background:rgba(37,99,235,0.08); color:#60A5FA; text-transform:uppercase;
+    display:inline-flex; align-items:center; gap:6px;
+  }
+  .badge-dot { width:5px; height:5px; border-radius:50%; background:#2563EB; animation:orbPulse 2s ease-in-out infinite; }
+ 
+  /* scrollbar */
+  ::-webkit-scrollbar { width:4px; } ::-webkit-scrollbar-track { background:var(--bg); } ::-webkit-scrollbar-thumb { background:#1E2D45; border-radius:4px; }
+ 
+  /* Responsive */
+  @media(max-width:640px) {
+    .hook-text { font-size:17px; }
+    .orb-wrap { width:160px; height:160px; }
+    .orb-ring-2 { inset:-14px; }
+    .orb-ring-3 { inset:-32px; }
+  }
+</style>
+</head>
+<body class="relative">
+ 
+<!-- ─── BACKGROUND GLOW POOLS ─── -->
+<div class="glow-pool w-96 h-96 opacity-10" style="background:#1E40AF;top:-120px;left:-100px;filter:blur(140px)"></div>
+<div class="glow-pool w-72 h-72 opacity-5" style="background:#2563EB;bottom:150px;right:-80px;filter:blur(160px)"></div>
+<div class="glow-pool w-56 h-56 opacity-5" style="background:#1E3A7A;top:40%;left:50%;filter:blur(180px)"></div>
+ 
+<!-- ─── NAVBAR ─── -->
+<nav class="relative z-10 flex items-center justify-between px-6 md:px-12 py-5 border-b border-border">
+  <div class="flex items-center gap-3">
+    <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background:linear-gradient(135deg,#2563EB,#1E40AF)">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 1L14 5V11L8 15L2 11V5L8 1Z" fill="rgba(255,255,255,0.9)"/><path d="M8 5L11 7V11L8 13L5 11V7L8 5Z" fill="rgba(255,255,255,0.3)"/></svg>
+    </div>
+    <span class="font-syne font-800 text-base tracking-tight" style="font-weight:800">ADGEN</span>
+  </div>
+  <div class="hidden md:flex items-center gap-8">
+    <a href="#generate" class="nav-link">Generator</a>
+    <a href="#" class="nav-link">Pricing</a>
+    <a href="#" class="nav-link">Examples</a>
+  </div>
+  <div class="flex items-center gap-3">
+    <button onclick="openSettings()" class="nav-link flex items-center gap-2 hover:text-lime transition-colors" style="background:none;border:none;cursor:pointer;color:#555">
+      <svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7.5" cy="7.5" r="2.5"/><path d="M7.5 1v1.5M7.5 12.5V14M1 7.5h1.5M12.5 7.5H14M2.9 2.9l1.1 1.1M11 11l1.1 1.1M2.9 12.1l1.1-1.1M11 4l1.1-1.1"/></svg>
+      API Key
+    </button>
+    <button class="btn-cta" style="padding:10px 22px;font-size:13px;border-radius:10px" onclick="document.getElementById('generate').scrollIntoView({behavior:'smooth'})">Start Free</button>
+  </div>
+</nav>
+ 
+<!-- ─── HERO ─── -->
+<section class="relative z-10 min-h-screen flex flex-col items-center justify-center px-6 pt-16 pb-24 text-center overflow-hidden">
+ 
+  <!-- Floating particles -->
+  <div class="particle" style="top:15%;left:12%;--dur:9s;--dx1:30px;--dy1:-40px;--dx2:-20px;--dy2:25px;background:rgba(96,165,250,0.4)"></div>
+  <div class="particle" style="top:70%;left:8%;--dur:12s;--dx1:-25px;--dy1:-20px;--dx2:35px;--dy2:30px;width:4px;height:4px;background:rgba(37,99,235,0.5)"></div>
+  <div class="particle" style="top:25%;right:10%;--dur:10s;--dx1:-30px;--dy1:20px;--dx2:15px;--dy2:-35px;background:rgba(96,165,250,0.3)"></div>
+  <div class="particle" style="top:60%;right:15%;--dur:14s;--dx1:20px;--dy1:-30px;--dx2:-30px;--dy2:15px;width:2px;height:2px;background:rgba(37,99,235,0.4)"></div>
+  <div class="particle" style="top:85%;left:40%;--dur:11s;--dx1:40px;--dy1:-15px;--dx2:-10px;--dy2:-25px;width:2px;height:2px;background:rgba(96,165,250,0.3)"></div>
+ 
+  <!-- Badge -->
+  <div class="badge mb-8 reveal shown" style="transition-delay:.1s">
+    <span class="badge-dot"></span>
+    AI-Powered · 2025
+  </div>
+ 
+  <!-- Orb -->
+  <div class="orb-wrap mb-10 reveal shown" style="transition-delay:.2s">
+    <div class="orb-ring-3"></div>
+    <div class="orb-ring-2"></div>
+    <div class="orb-ring"></div>
+    <div class="orb-glow"></div>
+    <div class="orb-core"></div>
+  </div>
+ 
+  <!-- Headline -->
+  <h1 class="font-syne reveal shown" style="font-size:clamp(2.2rem,6vw,4.5rem);font-weight:800;line-height:1.1;max-width:800px;margin-bottom:24px;transition-delay:.3s">
+    <span class="grad-text">Create High-Converting</span><br/>
+    UGC Ads in Minutes
+  </h1>
+ 
+  <!-- Subline -->
+  <p class="text-muted reveal shown" style="max-width:480px;font-size:16px;line-height:1.7;margin-bottom:40px;transition-delay:.4s;color:#666">
+    Drop your product. Pick a style. Get a complete ad script, shot list, and editing brief — ready to film.
+  </p>
+ 
+  <!-- CTA -->
+  <div class="flex flex-col sm:flex-row gap-3 items-center reveal shown" style="transition-delay:.5s">
+    <button class="btn-cta" onclick="document.getElementById('generate').scrollIntoView({behavior:'smooth'})">
+      Generate Ad
+      <svg style="display:inline;margin-left:8px;vertical-align:middle" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="rgba(255,255,255,0.8)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button class="nav-link flex items-center gap-2" style="background:none;border:1.5px solid #1E2D45;padding:16px 28px;border-radius:14px;font-size:14px;color:#94A3B8;cursor:pointer;transition:border-color .2s" onmouseover="this.style.borderColor='#263D5E'" onmouseout="this.style.borderColor='#1E2D45'">
+      See example output
+    </button>
+  </div>
+ 
+  <!-- Stats row -->
+  <div class="flex gap-12 mt-20 reveal shown" style="transition-delay:.6s">
+    <div class="text-center">
+      <div class="font-syne font-800 text-2xl" style="font-weight:800;color:#E2E8F0">10k+</div>
+      <div style="font-size:12px;color:#4A6080;margin-top:2px">Ads Generated</div>
+    </div>
+    <div style="width:1px;background:#1E2D45"></div>
+    <div class="text-center">
+      <div class="font-syne font-800 text-2xl" style="font-weight:800;color:#E2E8F0">3 styles</div>
+      <div style="font-size:12px;color:#4A6080;margin-top:2px">Ad Formats</div>
+    </div>
+    <div style="width:1px;background:#1E2D45"></div>
+    <div class="text-center">
+      <div class="font-syne font-800 text-2xl" style="font-weight:800;color:#E2E8F0">&lt;30s</div>
+      <div style="font-size:12px;color:#4A6080;margin-top:2px">To Full Script</div>
+    </div>
+  </div>
+</section>
+ 
+<!-- ─── GENERATOR SECTION ─── -->
+<section id="generate" class="relative z-10 py-24 px-6">
+  <div style="max-width:820px;margin:0 auto">
+ 
+    <!-- Section label -->
+    <div class="text-center mb-14 reveal">
+      <p class="badge mb-4" style="display:inline-flex">Generator</p>
+      <h2 class="font-syne" style="font-size:clamp(1.8rem,4vw,3rem);font-weight:800;line-height:1.2;margin-bottom:14px">
+        Fill in three fields.<br/><span class="grad-text">Get a complete ad.</span>
+      </h2>
+      <p style="color:#4A6080;font-size:15px">Works for any product — physical, digital, or service.</p>
+    </div>
+ 
+    <!-- Input card -->
+    <div class="out-card visible reveal shown" style="margin-bottom:20px">
+      <div class="card-label">01 — Input</div>
+ 
+      <div class="grid gap-5" style="grid-template-columns:1fr 1fr">
+        <div style="grid-column:1/-1">
+          <label style="font-size:12px;font-weight:600;color:#4A6080;letter-spacing:.06em;text-transform:uppercase;display:block;margin-bottom:8px">Product Name</label>
+          <input id="inp-product" class="field" type="text" placeholder="e.g. LUNA Skincare Serum, FitTrack Pro, Notion template…" />
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:600;color:#4A6080;letter-spacing:.06em;text-transform:uppercase;display:block;margin-bottom:8px">Target Audience</label>
+          <input id="inp-audience" class="field" type="text" placeholder="e.g. Women 25–35, Busy founders…" />
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:600;color:#4A6080;letter-spacing:.06em;text-transform:uppercase;display:block;margin-bottom:8px">Ad Style</label>
+          <select id="inp-style" class="field">
+            <option value="">Select a style…</option>
+            <option value="luxury">✦ Luxury — aspirational, high-end, cinematic</option>
+            <option value="emotional">♡ Emotional — story-driven, raw, relatable</option>
+            <option value="problem-solution">⚡ Problem-Solution — direct, punchy, persuasive</option>
+          </select>
+        </div>
+      </div>
+ 
+      <div class="flex flex-col sm:flex-row items-center gap-4 mt-8">
+        <button id="gen-btn" class="btn-cta w-full sm:w-auto" onclick="generateAd()" style="min-width:200px">
+          <span id="btn-label">Generate Ad</span>
+          <span id="btn-spinner" class="spinner ml-2" style="display:none"></span>
+        </button>
+        <p style="font-size:12px;color:#2E4166">No account needed · 100% free to try</p>
+      </div>
+    </div>
+ 
+    <!-- Error message -->
+    <div id="error-box" style="display:none;background:rgba(239,68,68,0.07);border:1.5px solid rgba(239,68,68,0.2);border-radius:12px;padding:16px 20px;margin-bottom:20px;font-size:14px;color:#FCA5A5"></div>
+ 
+    <!-- Output section -->
+    <div id="output-section" style="display:none">
+      <div class="flex items-center justify-between mb-6">
+        <div class="badge">Output ready</div>
+        <button onclick="copyAll()" style="background:#101829;border:1.5px solid #1E2D45;border-radius:10px;color:#4A6080;font-size:12px;font-weight:600;padding:8px 16px;cursor:pointer;font-family:'DM Sans',sans-serif;transition:all .15s;letter-spacing:.04em" onmouseover="this.style.color='#E2E8F0'" onmouseout="this.style.color='#4A6080'">
+          Copy All ↗
+        </button>
+      </div>
+ 
+      <!-- Hook -->
+      <div class="out-card mb-4" id="card-hook">
+        <button class="copy-btn" onclick="copyCard('hook-content','this')">Copy</button>
+        <div class="card-label">Hook — first 3 seconds</div>
+        <div class="hook-text" id="hook-content"></div>
+      </div>
+ 
+      <!-- Script -->
+      <div class="out-card mb-4" id="card-script">
+        <button class="copy-btn" onclick="copyCard('script-content','this')">Copy</button>
+        <div class="card-label">Full Script</div>
+        <div id="script-content"></div>
+      </div>
+ 
+      <!-- Shot list -->
+      <div class="out-card mb-4" id="card-shots">
+        <button class="copy-btn" onclick="copyCard('shots-content','this')">Copy</button>
+        <div class="card-label">Shot List</div>
+        <div id="shots-content"></div>
+      </div>
+ 
+      <!-- Editing style -->
+      <div class="out-card" id="card-edit">
+        <button class="copy-btn" onclick="copyCard('edit-content','this')">Copy</button>
+        <div class="card-label">Editing Style — cinematic brief</div>
+        <div id="edit-content" style="display:flex;flex-wrap:wrap;gap:4px"></div>
+      </div>
+    </div>
+ 
+  </div>
+</section>
+ 
+<!-- ─── FOOTER ─── -->
+<footer class="relative z-10 border-t border-border px-6 md:px-12 py-10 mt-8">
+  <div class="flex flex-col md:flex-row items-center justify-between gap-4">
+    <div class="flex items-center gap-2">
+      <div class="w-6 h-6 rounded flex items-center justify-center" style="background:linear-gradient(135deg,#2563EB,#1E40AF)">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M8 1L14 5V11L8 15L2 11V5L8 1Z" fill="rgba(255,255,255,0.9)"/></svg>
+      </div>
+      <span class="font-syne font-800 text-sm" style="font-weight:800">ADGEN</span>
+    </div>
+    <p style="font-size:12px;color:#1E2D45">© 2025 ADGEN. Built for creators who ship.</p>
+    <div class="flex gap-6">
+      <a href="#" style="font-size:12px;color:#2E4166;text-decoration:none">Privacy</a>
+      <a href="#" style="font-size:12px;color:#2E4166;text-decoration:none">Terms</a>
+    </div>
+  </div>
+</footer>
+ 
+<!-- ─── SETTINGS MODAL ─── -->
+<div class="modal-bg" id="settings-modal" onclick="if(event.target===this)closeSettings()">
+  <div class="modal-box">
+    <button onclick="closeSettings()" style="position:absolute;top:16px;right:16px;background:none;border:none;color:#555;cursor:pointer;font-size:20px;line-height:1">×</button>
+    <h3 class="font-syne mb-2" style="font-weight:800;font-size:18px">API Settings</h3>
+    <p style="font-size:13px;color:#4A6080;margin-bottom:20px;line-height:1.6">Enter your Anthropic API key for AI-powered generation. Without a key, ADGEN uses its built-in smart templates.</p>
+    <label style="font-size:11px;font-weight:600;color:#4A6080;letter-spacing:.08em;text-transform:uppercase;display:block;margin-bottom:8px">Anthropic API Key</label>
+    <input id="api-key-input" class="field" type="password" placeholder="sk-ant-…" style="margin-bottom:8px"/>
+    <p style="font-size:11px;color:#1E2D45;margin-bottom:20px">Your key is stored only in your browser's localStorage. Never sent to our servers.</p>
+    <div class="flex gap-3">
+      <button onclick="saveKey()" class="btn-cta" style="flex:1;padding:13px;font-size:14px;border-radius:10px">Save Key</button>
+      <button onclick="clearKey()" style="flex:1;background:#0D1525;border:1.5px solid #1E2D45;border-radius:10px;color:#4A6080;font-size:14px;font-weight:600;cursor:pointer;font-family:'Syne',sans-serif;padding:13px">Clear</button>
+    </div>
+    <div id="key-status" style="font-size:12px;color:#60A5FA;margin-top:10px;display:none">✓ Key saved</div>
+  </div>
+</div>
+ 
+<!-- ─── JAVASCRIPT ─── -->
+<script>
+/* ─── Scroll reveal ─── */
+const revealObserver = new IntersectionObserver((entries) => {
+  entries.forEach(e => { if(e.isIntersecting) e.target.classList.add('shown'); });
+}, { threshold: 0.1 });
+document.querySelectorAll('.reveal').forEach(el => revealObserver.observe(el));
+ 
+/* ─── Settings ─── */
+function openSettings(){
+  document.getElementById('settings-modal').classList.add('open');
+  const k = localStorage.getItem('adgen_key') || '';
+  document.getElementById('api-key-input').value = k;
+}
+function closeSettings(){ document.getElementById('settings-modal').classList.remove('open'); }
+function saveKey(){
+  const k = document.getElementById('api-key-input').value.trim();
+  if(k) localStorage.setItem('adgen_key', k);
+  document.getElementById('key-status').style.display = 'block';
+  setTimeout(() => { document.getElementById('key-status').style.display = 'none'; closeSettings(); }, 1200);
+}
+function clearKey(){
+  localStorage.removeItem('adgen_key');
+  document.getElementById('api-key-input').value = '';
+}
+ 
+/* ─── Copy helpers ─── */
+function copyCard(id, btnRef){
+  const el = document.getElementById(id);
+  navigator.clipboard.writeText(el.innerText).catch(()=>{});
+  const btn = document.querySelector(`button[onclick*="${id}"]`);
+  if(btn){ btn.textContent = 'Copied ✓'; btn.classList.add('copied'); setTimeout(()=>{ btn.textContent='Copy'; btn.classList.remove('copied'); },2000); }
+}
+function copyAll(){
+  const sections = ['hook-content','script-content','shots-content','edit-content'];
+  const text = sections.map(id => document.getElementById(id).innerText).join('\n\n---\n\n');
+  navigator.clipboard.writeText(text).catch(()=>{});
+}
+ 
+/* ─── Main generator ─── */
+async function generateAd(){
+  const product  = document.getElementById('inp-product').value.trim();
+  const audience = document.getElementById('inp-audience').value.trim();
+  const style    = document.getElementById('inp-style').value;
+ 
+  if(!product || !audience || !style){
+    showError('Please fill in all three fields before generating.'); return;
+  }
+  hideError();
+  setLoading(true);
+  document.getElementById('output-section').style.display = 'none';
+ 
+  const apiKey = localStorage.getItem('adgen_key');
+ 
+  try {
+    let result;
+    if(apiKey){
+      result = await generateWithAPI(product, audience, style, apiKey);
+    } else {
+      await fakeDelay(1800);
+      result = generateTemplate(product, audience, style);
+    }
+    renderOutput(result);
+  } catch(err){
+    showError('Generation failed: ' + err.message);
+  } finally {
+    setLoading(false);
+  }
+}
+ 
+function setLoading(v){
+  const btn = document.getElementById('gen-btn');
+  document.getElementById('btn-label').textContent = v ? 'Generating…' : 'Generate Ad';
+  document.getElementById('btn-spinner').style.display = v ? 'inline-block' : 'none';
+  btn.disabled = v;
+}
+function showError(msg){ const b=document.getElementById('error-box'); b.textContent=msg; b.style.display='block'; }
+function hideError(){ document.getElementById('error-box').style.display='none'; }
+const fakeDelay = ms => new Promise(r => setTimeout(r, ms));
+ 
+/* ─── API call ─── */
+async function generateWithAPI(product, audience, style, key){
+  const styleGuide = {
+    luxury: 'Luxury: aspirational, cinematic, evocative. Focus on desire, exclusivity, transformation.',
+    emotional: 'Emotional: raw, story-driven, vulnerable. Starts with a relatable moment of pain or longing.',
+    'problem-solution': 'Problem-Solution: direct, punchy, conversion-focused. Hook on the problem, hard pivot to solution.'
+  }[style];
+ 
+  const prompt = `You are an elite UGC ad copywriter for performance marketing. Generate a complete UGC ad brief.
+ 
+Product: ${product}
+Target Audience: ${audience}
+Ad Style: ${styleGuide}
+ 
+Return ONLY a valid JSON object (no markdown, no code blocks) with this exact structure:
+{
+  "hook": "The exact opening line/action for the first 3 seconds. Make it impossible to scroll past.",
+  "script": [
+    {"time":"0:00–0:03","line":"..."},
+    {"time":"0:03–0:10","line":"..."},
+    {"time":"0:10–0:20","line":"..."},
+    {"time":"0:20–0:30","line":"..."},
+    {"time":"0:30–0:45","line":"..."}
+  ],
+  "shots": [
+    {"type":"Wide","description":"..."},
+    {"type":"Close-up","description":"..."},
+    {"type":"POV","description":"..."},
+    {"type":"Reaction","description":"..."},
+    {"type":"Product","description":"..."},
+    {"type":"CTA","description":"..."}
+  ],
+  "editingStyle": ["cut pace","color grade","music mood","transition style","caption style","aspect ratio"]
+}`;
+ 
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': key,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 1200,
+      messages: [{ role: 'user', content: prompt }]
+    })
+  });
+ 
+  if(!res.ok){
+    const err = await res.json().catch(()=>({}));
+    throw new Error(err.error?.message || `API error ${res.status}`);
+  }
+ 
+  const data = await res.json();
+  const text = data.content.map(c => c.text||'').join('');
+  const clean = text.replace(/```json|```/g,'').trim();
+  return JSON.parse(clean);
+}
+ 
+/* ─── Smart template generator ─── */
+function generateTemplate(product, audience, style){
+  const p = product; const a = audience;
+ 
+  const templates = {
+    luxury: {
+      hooks: [
+        `"I told myself I'd never spend this much on ${p}. Then I tried it."`,
+        `*Hold product up to light* — This is what ${a} actually deserve.`,
+        `Everyone's buying ${p} wrong. Here's the version that changes everything.`,
+      ],
+      scripts: [
+        [
+          {time:"0:00–0:03", line:`*Whisper to camera* "I need to show you something."  *slowly reveals ${p}*`},
+          {time:"0:03–0:12", line:`I've been searching for something that actually works for ${a}. Nothing came close — until this.`},
+          {time:"0:12–0:25", line:`*Demonstrate key feature in slow motion* The difference is immediate. The quality is undeniable.`},
+          {time:"0:25–0:38", line:`This isn't just a product. It's the version of yourself you've been working toward.`},
+          {time:"0:38–0:45", line:`*Hold ${p} to camera* Link in bio. You'll understand the second you try it.`}
+        ]
+      ],
+      shots: [
+        {type:"Establishing",description:`Ultra slow-motion reveal of ${p} on a premium surface. Natural window light. Lens flare intentional.`},
+        {type:"Hands",description:`Elegant hands interacting with ${p}. Focus on texture, craftsmanship, detail.`},
+        {type:"Lifestyle",description:`${a} in their element — calm, confident, composed. Product naturally in scene.`},
+        {type:"Macro",description:`Extreme close-up of product's finest detail. 2–3 second hold.`},
+        {type:"Reaction",description:`Subtle smile. Eyes close for a moment. The 'this is it' look.`},
+        {type:"CTA",description:`Simple end card: product name, white on black. No clutter.`}
+      ],
+      editing: ["0.5–1s cuts on motion","Desaturated warm grade with lifted blacks","Soft lo-fi or ambient score","Dissolve transitions","Minimal white captions, bottom-third","9:16 vertical, 4K"]
+    },
+    emotional: {
+      hooks: [
+        `"Six months ago, I almost gave up on ${audience.split(' ')[0] || 'this'}. Then someone sent me ${p}."`,
+        `*Shaky cam, raw voice* This video is hard to make. But I need to share what ${p} did for me.`,
+        `I don't usually do this. But what happened with ${p} — I can't keep it to myself.`,
+      ],
+      scripts: [
+        [
+          {time:"0:00–0:03", line:`*Look directly into camera* "I was exactly where you might be right now."`},
+          {time:"0:03–0:15", line:`*Vulnerable pause* As ${a}, I felt like nothing was working. Like I was invisible. I kept trying things and they'd work for everyone else — just not me.`},
+          {time:"0:15–0:28", line:`Then someone I trust told me about ${p}. I was skeptical. I'd heard that before. But I tried it anyway.`},
+          {time:"0:28–0:38", line:`*Voice cracks slightly* The change wasn't overnight. But it was real. And it was mine.`},
+          {time:"0:38–0:45", line:`If you're still looking — this might be your thing too. Link in bio. No pressure.`}
+        ]
+      ],
+      shots: [
+        {type:"Opening",description:`Handheld, slightly imperfect frame. Creator looking slightly off-camera before looking in. Feels caught in a real moment.`},
+        {type:"B-roll",description:`Quiet, everyday moments. Morning routine. Natural light. Nothing staged.`},
+        {type:"Product",description:`${p} held casually — not like an ad. The way you'd show a friend something you love.`},
+        {type:"Face",description:`Unfiltered close-up during the emotional beat. Real texture. Real expression.`},
+        {type:"Hands",description:`Using or interacting with ${p} in a natural context. Unhurried.`},
+        {type:"End",description:`Creator smiling to self, not to camera. Feels like a private moment we got to witness.`}
+      ],
+      editing: ["Slow 1–2s cuts during story beats","Warm, slightly faded film grade","Indie acoustic underscore","Straight cuts only — no effects","Large-font captions mid-screen","9:16, slightly vignette"]
+    },
+    'problem-solution': {
+      hooks: [
+        `*Point to camera* "If you're ${a}, you need to stop what you're doing and watch this."`,
+        `The ${p} problem nobody talks about — and the fix that actually works.`,
+        `"Stop buying [competitor category]. This is what ${a} actually need."`,
+      ],
+      scripts: [
+        [
+          {time:"0:00–0:03", line:`*Rapid cut* "${a}? Watch this." — fast product reveal.`},
+          {time:"0:03–0:12", line:`Here's the problem: *Name the frustration clearly*. Sound familiar? Yeah — it was costing me daily.`},
+          {time:"0:12–0:22", line:`I tried everything. *Flash 2–3 alternatives crossing them out* Nothing stuck. Until ${p}.`},
+          {time:"0:22–0:33", line:`*Demonstrate ${p} solving the problem* Watch what happens. Right there. That's it. That's the thing.`},
+          {time:"0:33–0:45", line:`*Look into lens* It's in my bio. Grab it before the price changes. I'm not joking — this is the one.`}
+        ]
+      ],
+      shots: [
+        {type:"Pattern interrupt",description:`Jump cut open — creator already mid-sentence or mid-action. No slow build.`},
+        {type:"Problem demo",description:`Show the problem visually. Frustrated face, failed attempt, the 'before' state.`},
+        {type:"Product reveal",description:`Dynamic reveal of ${p} — quick pan, satisfying motion. High energy.`},
+        {type:"Solution demo",description:`Side-by-side or before/after of ${p} solving the problem. Clear cause-effect.`},
+        {type:"Social proof",description:`Quick flash of results, reviews, or transformation. 1 second max each.`},
+        {type:"CTA",description:`Direct to camera. Point at lens. Urgency in eyes. Link visible on screen.`}
+      ],
+      editing: ["Rapid 0.5s cuts during problem section","High contrast, punchy grade — blacks crushed","Upbeat trap or lo-fi hip-hop","Quick zoom transitions on key moments","Bold text captions with highlights","9:16 + optional 1:1 crop"]
+    }
+  };
+ 
+  const t = templates[style];
+  const hook = t.hooks[Math.floor(Math.random() * t.hooks.length)];
+ 
+  return {
+    hook,
+    script: t.scripts[0],
+    shots: t.shots,
+    editingStyle: t.editing
+  };
+}
+ 
+/* ─── Render output ─── */
+function renderOutput(data){
+  /* Hook */
+  document.getElementById('hook-content').innerHTML = `<div class="hook-text">${escHtml(data.hook)}</div>`;
+ 
+  /* Script */
+  const scriptHtml = data.script.map(l =>
+    `<div class="script-line"><span class="script-ts">${escHtml(l.time)}</span>${escHtml(l.line)}</div>`
+  ).join('');
+  document.getElementById('script-content').innerHTML = scriptHtml;
+ 
+  /* Shots */
+  const shotsHtml = data.shots.map((s,i) =>
+    `<div class="shot-item">
+      <div class="shot-num">${i+1}</div>
+      <div class="shot-text">
+        <div class="shot-type">${escHtml(s.type)}</div>
+        ${escHtml(s.description)}
+      </div>
+    </div>`
+  ).join('');
+  document.getElementById('shots-content').innerHTML = shotsHtml;
+ 
+  /* Editing */
+  const editHtml = data.editingStyle.map(tag =>
+    `<span class="edit-tag"><span class="edit-tag-dot"></span>${escHtml(tag)}</span>`
+  ).join('');
+  document.getElementById('edit-content').innerHTML = editHtml;
+ 
+  /* Show + animate */
+  document.getElementById('output-section').style.display = 'block';
+  ['card-hook','card-script','card-shots','card-edit'].forEach((id,i) => {
+    setTimeout(() => {
+      document.getElementById(id).classList.add('visible');
+    }, i * 120);
+  });
+ 
+  /* Scroll to output */
+  setTimeout(() => {
+    document.getElementById('output-section').scrollIntoView({ behavior:'smooth', block:'start' });
+  }, 200);
+}
+ 
+function escHtml(s){
+  if(typeof s !== 'string') return '';
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>
+ 
